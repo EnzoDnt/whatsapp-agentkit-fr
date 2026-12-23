@@ -26,4 +26,4 @@ asyncpg>=0.31.0,<1.0.0
 openai>=2.0.0,<4.0.0
 # Extraction du texte des PDF reçus. Si le PDF est un scan (aucun texte),
 # le relais est pris par le modèle de vision, qui fait l'OCR.
-pypdf>=6.0.0,<7.0.0
+pypdf>=7.2.0,<8.0.0
