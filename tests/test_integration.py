@@ -164,6 +164,7 @@ class TestAuthentification:
         assert 429 in codes, "aucune limitation de débit sur la connexion"
 
     def test_un_cookie_falsifie_ne_donne_pas_acces(self, connecte):
+        connecte.cookies.clear()
         connecte.cookies.set("agentkit_session", "1.9999999999.signaturebidon")
         assert connecte.get("/admin/conversations").status_code == 401
 
