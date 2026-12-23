@@ -11,6 +11,13 @@ pour qu'une mise à jour ne soit jamais une découverte.
 
 ## [Non publié]
 
+### Sécurité
+
+- **`pypdf` relevé à `>=7.2.0,<8.0.0`** dans `requirements.txt` pour corriger
+  `GHSA-vxwm-8m4v-3m2w` (`CVE-2026-150312`), une consommation mémoire excessive
+  lors de la lecture d'entrées CMap dans un PDF forgé. Le plancher Python 3.10
+  du dépôt reste inchangé.
+
 ### Ajouté
 
 - **Mention de non-affiliation à Meta** en pied de chaque page `/legal`. Les

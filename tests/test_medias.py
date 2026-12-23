@@ -163,6 +163,105 @@ class TestBoutEnBout:
         assert vus and "480 EUR" in vus[0]
 
 
+def _pdf_minimal(texte: str) -> bytes:
+    objets = [
+        b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+        b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
+        b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+        b"/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n",
+        b"4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+    ]
+    if texte:
+        echappe = texte.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+        flux = f"BT /F1 12 Tf 72 720 Td ({echappe}) Tj ET".encode("latin-1")
+    else:
+        flux = b""
+    objets.append(
+        f"5 0 obj\n<< /Length {len(flux)} >>\nstream\n".encode("ascii")
+        + flux
+        + b"\nendstream\nendobj\n"
+    )
+    sortie = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for obj in objets:
+        offsets.append(len(sortie))
+        sortie.extend(obj)
+    debut_xref = len(sortie)
+    sortie.extend(f"xref\n0 {len(objets) + 1}\n0000000000 65535 f \n".encode("ascii"))
+    for off in offsets:
+        sortie.extend(f"{off:010d} 00000 n \n".encode("ascii"))
+    sortie.extend(
+        f"trailer\n<< /Size {len(objets) + 1} /Root 1 0 R >>\n"
+        f"startxref\n{debut_xref}\n%%EOF\n".encode("ascii")
+    )
+    return bytes(sortie)
+
+
+class TestExtractionPdf:
+    def test_pdf_avec_texte_est_extrait(self, medias):
+        extrait = medias._extraire_pdf(_pdf_minimal("Devis numero 42 : 480 EUR"))
+        assert "Devis numero 42 : 480 EUR" in extrait
+
+    def test_pdf_sans_texte_retourne_vide(self, medias):
+        assert medias._extraire_pdf(_pdf_minimal("")) == ""
+
+    def test_pdf_abime_retourne_vide_sans_exception(self, medias):
+        assert medias._extraire_pdf(b"%PDF-1.4\n1 0 obj\n<< /Corrompu") == ""
+
+    @pytest.mark.asyncio
+    async def test_pdf_natif_n_appelle_pas_l_ocr_et_scan_bascule_en_ocr(self, medias, monkeypatch):
+        from agent.providers.base import MessageEntrant
+
+        appels_vision = []
+
+        async def faux_conserver(msg, octets, mime):
+            return None
+
+        async def fausse_vision(octets, mime, consigne, fournisseur, modele):
+            appels_vision.append(mime)
+            return "Montant lu par OCR : 480 EUR"
+
+        monkeypatch.setattr(medias, "_conserver", faux_conserver)
+        monkeypatch.setattr(medias, "_vision", fausse_vision)
+        medias.enregistrer_routage({"document": "openai"})
+
+        async def telecharger_texte(media_id, url_webhook=""):
+            return _pdf_minimal("Devis numero 42 : 480 EUR pour commande"), "application/pdf"
+
+        monkeypatch.setattr(medias, "telecharger", telecharger_texte)
+        msg_texte = MessageEntrant(
+            identifiant="33600000000",
+            texte="",
+            message_id="wamid.pdf1",
+            est_sortant=False,
+            type_media="document",
+            media_id="m1",
+            mime_type="application/pdf",
+            nom_fichier="devis.pdf",
+        )
+        resultat_texte = await medias.convertir_en_texte(msg_texte)
+        assert "Devis numero 42 : 480 EUR pour commande" in resultat_texte
+        assert appels_vision == []
+
+        async def telecharger_scan(media_id, url_webhook=""):
+            return _pdf_minimal(""), "application/pdf"
+
+        monkeypatch.setattr(medias, "telecharger", telecharger_scan)
+        msg_scan = MessageEntrant(
+            identifiant="33600000000",
+            texte="",
+            message_id="wamid.pdf2",
+            est_sortant=False,
+            type_media="document",
+            media_id="m2",
+            mime_type="application/pdf",
+            nom_fichier="scan.pdf",
+        )
+        resultat_scan = await medias.convertir_en_texte(msg_scan)
+        assert "Montant lu par OCR : 480 EUR" in resultat_scan
+        assert appels_vision == ["application/pdf"]
+
+
 # ═════════════════════════════════════════════════════════════════════════
 # Téléchargement — les trois pièges de l'API Meta
 # ═════════════════════════════════════════════════════════════════════════
