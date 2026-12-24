@@ -68,7 +68,8 @@ retombe sur la Graph API en `curl` — ça marche aussi.
 Il **agit**, il ne fait pas que discuter. Quatre outils réellement exécutés :
 
 - `rechercher_information` — puise dans vos documents (`knowledge/`) au lieu d'inventer
-- `verifier_delai` — refuse une date impossible, **vérifiée en code**, pas par le prompt
+- `verifier_delai` — refuse une date impossible, **vérifiée en code**, pas par le prompt,
+  à l'heure de l'entreprise (`FUSEAU`, Europe/Paris par défaut)
 - `enregistrer_demande` — écrit la commande sur disque pour votre équipe
 - `passer_la_main` — escalade une réclamation
 
@@ -149,7 +150,8 @@ ce jeton, les routes ne sont pas montées du tout — cette interface expose des
 conversations clients.
 
 Le message d'un client est **toujours** conservé, même quand l'agent échoue :
-c'est justement là qu'un humain doit intervenir.
+c'est justement là qu'un humain doit intervenir. Si une réponse n'a pas pu
+partir, elle vous attend dans « À valider », prête à être renvoyée.
 
 ---
 

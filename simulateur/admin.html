@@ -741,11 +741,12 @@ function lecteurMedia(md){
 // changé. Repeindre à chaque sondage couperait la lecture d'un vocal en cours
 // et ferait sauter le défilement sous les doigts de l'utilisateur.
 // Une bulle du fil. Isolée pour pouvoir être ajoutée seule, sans repeindre.
+const sigBulle=m=>(m.media?m.media.cle:'')+'|'+(m.contenu||'').length;
 function bulleHTML(m){
   const a=m.auteur||'agent';
   const qui=a==='client'?'Client':a==='humain'?('Vous'+(m.valide_par?' · '+esc(m.valide_par):'')):'Agent';
   const marque=a==='agent'?'<span class="pastille ac ptt">IA</span>':'';
-  return `<div class="bulle ${a}" data-id="${m.id||0}">${lecteurMedia(m.media)}${esc(m.contenu)}
+  return `<div class="bulle ${a}" data-id="${m.id||0}" data-sig="${sigBulle(m)}">${lecteurMedia(m.media)}${esc(m.contenu)}
     <span class="meta">${marque}<span>${qui}</span><span>·</span><span>${dt(m.date)}</span></span></div>`;
 }
 
@@ -772,6 +773,11 @@ function peindreFil(msgs,forcer){
     fil.scrollTop=fil.scrollHeight;
     return;
   }
+
+  msgs.forEach(m=>{
+    const b=fil.querySelector(`.bulle[data-id="${m.id||0}"]`);
+    if(b&&b.dataset.sig!==sigBulle(m))b.outerHTML=bulleHTML(m);
+  });
 
   const nouveaux=msgs.filter(m=>(m.id||0)>dernierId);
   if(!nouveaux.length)return;
@@ -1014,8 +1020,8 @@ function formConsigne(){
     <div><label for="c-txt">Instruction donnée à l'agent</label>
       <textarea id="c-txt" rows="3" placeholder="Plus de tarte au citron cette semaine, proposer le fondant"></textarea></div>
     <div class="duo-champs">
-      <div><label for="c-deb">Début (vide = tout de suite)</label><input id="c-deb" type="datetime-local"></div>
-      <div><label for="c-fin">Fin (vide = jusqu'à désactivation)</label><input id="c-fin" type="datetime-local"></div></div>
+      <div><label for="c-deb">Début, heure de l'entreprise (vide = tout de suite)</label><input id="c-deb" type="datetime-local"></div>
+      <div><label for="c-fin">Fin, heure de l'entreprise (vide = jusqu'à désactivation)</label><input id="c-fin" type="datetime-local"></div></div>
     <div id="c-err"></div>
     <div style="display:flex;gap:var(--e2);justify-content:flex-end">
       <button data-act="fermer">Annuler</button><button class="p" data-act="creer-consigne">Créer</button></div>`);

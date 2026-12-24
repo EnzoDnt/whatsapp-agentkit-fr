@@ -405,6 +405,13 @@ class TestTelechargement:
 
 
 class TestEscalade:
+    @pytest.fixture(autouse=True)
+    def _sans_reseau(self, medias, monkeypatch):
+        async def indisponible(media_id, url_webhook=""):
+            raise medias.MediaIndisponible("Téléchargement impossible.")
+
+        monkeypatch.setattr(medias, "telecharger", indisponible)
+
     @pytest.mark.asyncio
     async def test_type_desactive_escalade_et_conserve_le_message(self, client, medias,
                                                                   monkeypatch, escalades):

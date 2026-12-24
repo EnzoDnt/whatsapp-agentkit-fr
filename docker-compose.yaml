@@ -29,6 +29,7 @@ services:
     environment:
       PORT: 8000
       ENVIRONMENT: production
+      FUSEAU: ${FUSEAU:-Europe/Paris}
       DATABASE_URL: postgresql+asyncpg://agentkit:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD est obligatoire (openssl rand -hex 24)}@base:5432/agentkit
 
       # Moteur d'intelligence

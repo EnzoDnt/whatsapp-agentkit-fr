@@ -11,6 +11,7 @@ from datetime import datetime
 import yaml
 from dotenv import load_dotenv
 
+from agent.environnement import fuseau
 from agent.llm import ErreurLLM, modele_par_defaut, obtenir_client
 from agent.securite import depenses, masquer_telephone, sauvegarder_depense
 from agent.tools import executer_outil, outil_accepte, schemas_outils
@@ -90,7 +91,7 @@ def horodatage() -> str:
     à chaque appel. Si vous activez un jour le cache de prompt, tout ce qui
     précède reste ainsi réutilisable.
     """
-    m = datetime.now()
+    m = datetime.now(fuseau())
     return (
         f"\n\n## Date et heure actuelles\n"
         f"Nous sommes le {JOURS[m.weekday()]} {m.day} {MOIS[m.month - 1]} {m.year}, "
@@ -296,4 +297,5 @@ async def generer_reponse(
         logger.warning("Le modèle a renvoyé une réponse sans texte")
         return message_incompris(), False
 
-    return appliquer_transparence(bilan.texte, premier_echange=not historique), True
+    premier_echange = not any(m["role"] == "assistant" for m in historique)
+    return appliquer_transparence(bilan.texte, premier_echange=premier_echange), True

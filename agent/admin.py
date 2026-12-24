@@ -39,7 +39,8 @@ from agent.auth import (
     retirer_cookie,
     utilisateur_courant,
 )
-from agent.memory import Message, Session, enregistrer_message
+from agent.environnement import fuseau
+from agent.memory import Message, Session, _aware, enregistrer_message
 from agent.securite import depenses, masquer_identifiant
 
 logger = logging.getLogger("agentkit")
@@ -393,7 +394,7 @@ def _media_json(m) -> dict | None:
         return None
     # Le type est déduit du préfixe posé par medias.py : il évite une jointure
     # sur la table des fichiers pour chaque message affiché.
-    debut = (m.contenu or "")[:40].lower()
+    debut = (m.contenu or "").partition("]")[0][:40].lower()
     if "vocal" in debut or "audio" in debut:
         genre = "audio"
     elif "vidéo" in debut or "video" in debut:
@@ -640,7 +641,7 @@ def _date_ou_none(valeur: str | None) -> datetime | None:
         d = datetime.fromisoformat(valeur)
     except ValueError:
         raise HTTPException(400, f"Date invalide : {valeur}")
-    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+    return (d if d.tzinfo else d.replace(tzinfo=fuseau())).astimezone(timezone.utc)
 
 
 @routeur.get("/consignes", dependencies=[Depends(verifier_jeton)])
@@ -653,8 +654,8 @@ async def lister_consignes():
             {
                 "id": c.id,
                 "texte": c.texte,
-                "debut": c.debut.isoformat() if c.debut else None,
-                "fin": c.fin.isoformat() if c.fin else None,
+                "debut": _aware(c.debut).isoformat() if c.debut else None,
+                "fin": _aware(c.fin).isoformat() if c.fin else None,
                 "activee": c.activee is not False,
                 "statut": c.statut(),
             }

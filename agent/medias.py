@@ -672,6 +672,11 @@ async def _conserver(msg, octets: bytes, mime: str) -> None:
         logger.warning(f"Fichier non conservé pour la console : {e}")
 
 
+async def conserver_sans_convertir(msg) -> None:
+    octets, mime_serveur = await telecharger(msg.media_id, msg.media_url)
+    await _conserver(msg, octets, msg.mime_type or mime_serveur)
+
+
 CONSIGNE_IMAGE = (
     "Décris cette image pour un conseiller du service client qui ne la voit pas. "
     "Sois factuel et concis. Mentionne tout texte lisible, référence, marque ou "
