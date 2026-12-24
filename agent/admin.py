@@ -394,7 +394,7 @@ def _media_json(m) -> dict | None:
         return None
     # Le type est déduit du préfixe posé par medias.py : il évite une jointure
     # sur la table des fichiers pour chaque message affiché.
-    debut = (m.contenu or "")[:40].lower()
+    debut = (m.contenu or "").partition("]")[0][:40].lower()
     if "vocal" in debut or "audio" in debut:
         genre = "audio"
     elif "vidéo" in debut or "video" in debut:

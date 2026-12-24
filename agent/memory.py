@@ -22,7 +22,9 @@ from sqlalchemy import (
     String,
     Text,
     delete,
+    or_,
     select,
+    update,
 )
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.exc import IntegrityError
@@ -524,7 +526,9 @@ async def initialiser_base() -> None:
     logger.info("Base de données prête")
 
 
-async def marquer_evenement_traite(evenement_id: str) -> bool:
+async def marquer_evenement_traite(
+    evenement_id: str, message: Message | None = None
+) -> bool:
     """
     Retourne True si l'événement est nouveau, False s'il a déjà été traité.
 
@@ -532,31 +536,18 @@ async def marquer_evenement_traite(evenement_id: str) -> bool:
     un INSERT : deux livraisons simultanées du même webhook passeraient le
     SELECT toutes les deux et le client recevrait deux réponses.
     """
-    if not evenement_id:
+    if not evenement_id and message is None:
         return True
     try:
         async with Session() as session:
-            session.add(EvenementTraite(evenement_id=evenement_id))
+            if evenement_id:
+                session.add(EvenementTraite(evenement_id=evenement_id))
+            if message is not None:
+                session.add(message)
             await session.commit()
         return True
     except IntegrityError:
         return False
-
-
-async def liberer_evenement(evenement_id: str) -> None:
-    """
-    Retire la marque d'un événement dont le traitement a échoué.
-
-    Sans ça, la nouvelle tentative du fournisseur serait écartée comme doublon
-    et le client resterait définitivement sans réponse.
-    """
-    if not evenement_id:
-        return
-    async with Session() as session:
-        await session.execute(
-            delete(EvenementTraite).where(EvenementTraite.evenement_id == evenement_id)
-        )
-        await session.commit()
 
 
 async def nettoyer_evenements_anciens(jours: int = 7) -> int:
@@ -612,6 +603,16 @@ async def enregistrer_message(
         await session.commit()
 
 
+async def completer_message(message_id: int, contenu: str, media_cle: str = "") -> None:
+    async with Session() as session:
+        await session.execute(
+            update(Message)
+            .where(Message.id == message_id)
+            .values(contenu=contenu, media_cle=media_cle)
+        )
+        await session.commit()
+
+
 async def stocker_media(
     telephone: str, type_media: str, octets: bytes, mime: str = "", nom_fichier: str = ""
 ) -> str:
@@ -635,18 +636,20 @@ async def lire_media(cle: str) -> FichierMedia | None:
         return await session.get(FichierMedia, cle)
 
 
-async def obtenir_historique(telephone: str) -> list[dict]:
+async def obtenir_historique(telephone: str, message_courant: int | None = None) -> list[dict]:
     """Derniers échanges de CE client, du plus ancien au plus récent."""
+    requete = select(Message).where(Message.telephone == telephone)
+    if message_courant is not None:
+        requete = requete.where(
+            or_(Message.id < message_courant, Message.role == "assistant")
+        )
     async with Session() as session:
         r = await session.execute(
-            select(Message)
-            .where(Message.telephone == telephone)
-            .order_by(Message.id.desc())
-            .limit(MAX_MESSAGES_HISTORIQUE)
+            requete.order_by(Message.id.desc()).limit(MAX_MESSAGES_HISTORIQUE)
         )
         lignes = list(r.scalars())
     lignes.reverse()
-    return [{"role": m.role, "content": m.contenu} for m in lignes]
+    return [{"role": m.role, "content": m.contenu} for m in lignes if m.contenu.strip()]
 
 
 async def effacer_historique(telephone: str) -> int:

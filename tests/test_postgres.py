@@ -126,15 +126,18 @@ class TestPostgres:
 
         assert sum(executer(memoire_pg, scenario)) == 1
 
-    def test_liberer_un_evenement_autorise_le_reessai(self, memoire_pg):
+    def test_un_evenement_rejoue_n_enregistre_pas_deux_fois_le_message(self, memoire_pg):
         evenement = f"evt-{uuid.uuid4()}"
 
         async def scenario():
-            await memoire_pg.marquer_evenement_traite(evenement)
-            await memoire_pg.liberer_evenement(evenement)
-            return await memoire_pg.marquer_evenement_traite(evenement)
+            for _ in range(2):
+                await memoire_pg.marquer_evenement_traite(
+                    evenement,
+                    memoire_pg.Message(telephone="336", role="user", contenu="Bonjour"),
+                )
+            return await memoire_pg.obtenir_historique("336")
 
-        assert executer(memoire_pg, scenario) is True
+        assert len(executer(memoire_pg, scenario)) == 1
 
     def test_les_consignes_datees_se_comportent_comme_sur_sqlite(self, memoire_pg):
         """

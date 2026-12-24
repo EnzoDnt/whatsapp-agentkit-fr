@@ -12,18 +12,20 @@ from pathlib import Path
 import httpx
 from dotenv import load_dotenv
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 
 from agent.brain import MODE_TRANSPARENCE, generer_reponse, message_erreur
 from agent.memory import (
+    Message,
     basculer_pause_conversation,
+    completer_message,
     conversation_en_pause,
     enregistrer_escalade,
+    escalades_en_attente,
     effacer_historique,
     enregistrer_message,
     initialiser_base,
     toucher_contact,
-    liberer_evenement,
     marquer_evenement_traite,
     nettoyer_evenements_anciens,
     obtenir_historique,
@@ -262,6 +264,7 @@ async def reception_webhook(request: Request, taches: BackgroundTasks):
         return {"statut": "ignore"}
 
     empiles = 0
+    a_renvoyer = False
     for msg in messages:
         # Un média arrive avec un texte vide : il ne doit pas être écarté ici,
         # son contenu sera produit plus tard par medias.py.
@@ -283,19 +286,32 @@ async def reception_webhook(request: Request, taches: BackgroundTasks):
         # 2xx. Compter le débit d'abord faisait payer ces réessais au client :
         # un seul message rejoué cinq fois consommait cinq jetons sur les vingt
         # de sa fenêtre horaire, et il se retrouvait muselé sans avoir rien fait.
+        recu = Message(
+            telephone=msg.identifiant,
+            role="user",
+            auteur="client",
+            contenu=_trace_media(msg) if msg.a_un_media else msg.texte,
+        )
         evenement_id = msg.contexte.get("evenement_id") or msg.message_id
-        if evenement_id and not await marquer_evenement_traite(evenement_id):
+        try:
+            nouveau = await marquer_evenement_traite(evenement_id, recu)
+        except Exception as e:  # noqa: BLE001
+            logger.error(f"Message non enregistré, Meta doit le renvoyer : {type(e).__name__}")
+            a_renvoyer = True
+            continue
+        if not nouveau:
             logger.info("Événement déjà traité, ignoré")
             continue
 
         autorise, restants = limiteur.autoriser(msg.identifiant)
         if not autorise:
             logger.warning(
-                f"Limite de débit atteinte pour {masquer_identifiant(msg.identifiant, msg.par_bsuid)} : message ignoré"
+                f"Limite de débit atteinte pour {masquer_identifiant(msg.identifiant, msg.par_bsuid)} : message conservé, sans réponse"
             )
-            # L'événement a été marqué traité juste au-dessus : on le libère,
-            # sinon un réessai légitime serait écarté comme un doublon.
-            await liberer_evenement(evenement_id)
+            if msg.a_un_media:
+                await completer_message(
+                    recu.id, _trace_media(msg, ", fichier non téléchargé : trop de messages")
+                )
             continue
 
         logger.info(
@@ -304,13 +320,53 @@ async def reception_webhook(request: Request, taches: BackgroundTasks):
             f"({restants} restants dans la fenêtre)"
         )
         _purger_verrous()
-        taches.add_task(traiter_message, msg)
+        taches.add_task(traiter_message, msg, recu.id)
         empiles += 1
 
+    if a_renvoyer:
+        return JSONResponse({"statut": "erreur", "empiles": empiles}, status_code=503)
     return {"statut": "ok", "empiles": empiles}
 
 
-async def _convertir_media(msg: MessageEntrant) -> bool:
+MEDIAS_RECUS = {
+    "audio": "audio reçu",
+    "image": "image reçue",
+    "video": "vidéo reçue",
+    "document": "document reçu",
+}
+
+
+def _trace_media(msg: MessageEntrant, etat: str = "") -> str:
+    trace = f"[{MEDIAS_RECUS.get(msg.type_media, 'fichier reçu')}{etat}]"
+    return f"{trace} {msg.legende}" if msg.legende else trace
+
+
+async def _ranger_media(msg: MessageEntrant) -> None:
+    from agent.medias import conserver_sans_convertir
+
+    try:
+        await conserver_sans_convertir(msg)
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"Fichier non récupéré ({type(e).__name__})")
+
+
+async def _escalader_echec(msg: MessageEntrant, motif: str, brouillon: str = "") -> None:
+    try:
+        if await escalades_en_attente(msg.identifiant):
+            return
+        await enregistrer_escalade(
+            identifiant=msg.identifiant,
+            motif=motif,
+            question_equipe="Le client attend une réponse. Relisez la conversation, puis "
+                            "envoyez la réponse proposée ou la vôtre.",
+            reponse_proposee=brouillon,
+            urgence="haute",
+        )
+    except Exception as e:  # noqa: BLE001
+        logger.error(f"Escalade non créée : {type(e).__name__}")
+
+
+async def _convertir_media(msg: MessageEntrant, message_id: int) -> bool:
     """
     Remplace le texte du message par le contenu du média.
 
@@ -323,26 +379,29 @@ async def _convertir_media(msg: MessageEntrant) -> bool:
 
     try:
         msg.texte = await convertir_en_texte(msg)
-        return True
     except MediaIndisponible as e:
         motif = str(e)
     except Exception as e:  # noqa: BLE001
         logger.exception(f"Média illisible : {e}")
         motif = "Le fichier n'a pas pu être traité (erreur technique)."
+    else:
+        await completer_message(message_id, msg.texte, msg.media_cle)
+        return True
 
     logger.info(f"Média non traité, escalade vers un humain : {motif}")
 
-    trace = f"[{msg.type_media or 'fichier'} reçu, non traité automatiquement]"
-    if msg.legende:
-        trace += f" {msg.legende}"
     # Le fichier a pu être conservé même si sa conversion a échoué : on
     # rattache sa clé pour que l'humain puisse le consulter dans la console.
-    await enregistrer_message(msg.identifiant, "user", trace, media_cle=msg.media_cle)
+    if not msg.media_cle:
+        await _ranger_media(msg)
+    await completer_message(
+        message_id, _trace_media(msg, ", sans lecture automatique"), msg.media_cle
+    )
 
     await enregistrer_escalade(
         identifiant=msg.identifiant,
         motif=f"Fichier reçu que l'agent ne peut pas lire — {motif}",
-        question_equipe="Ouvrez la conversation WhatsApp pour consulter le fichier, "
+        question_equipe="Ouvrez la conversation dans la console pour consulter le fichier, "
                         "puis répondez au client.",
         urgence="normale",
     )
@@ -352,24 +411,25 @@ async def _convertir_media(msg: MessageEntrant) -> bool:
     return False
 
 
-async def traiter_message(msg: MessageEntrant) -> None:
+async def traiter_message(msg: MessageEntrant, message_id: int) -> None:
     """Génère la réponse et la renvoie. S'exécute hors du cycle du webhook."""
-    evenement_id = msg.contexte.get("evenement_id") or msg.message_id
+    envoye = False
 
     async with _verrous[msg.identifiant]:
         try:
-            # Un humain a repris la main : on enregistre le message du client
-            # pour qu'il apparaisse dans le back-office, mais l'agent se tait.
+            # Un humain a repris la main : le message du client est déjà dans le
+            # back-office, on y joint son fichier, mais l'agent se tait.
             if await conversation_en_pause(msg.identifiant):
-                await enregistrer_message(msg.identifiant, "user", msg.texte)
+                if msg.a_un_media:
+                    await _ranger_media(msg)
+                    etat = "" if msg.media_cle else ", fichier non récupéré"
+                    await completer_message(message_id, _trace_media(msg, etat), msg.media_cle)
                 logger.info(
                     f"Conversation en pause ({masquer_identifiant(msg.identifiant, msg.par_bsuid)}) : "
                     "l'agent ne répond pas"
                 )
                 return
 
-            # L'historique est lu AVANT d'enregistrer le message courant :
-            # brain.py ajoute le nouveau message à la fin, sinon il serait en double.
             await toucher_contact(
                 msg.identifiant,
                 nom_whatsapp=msg.contexte.get("nom_profil", ""),
@@ -380,10 +440,12 @@ async def traiter_message(msg: MessageEntrant) -> None:
             # d'échec, on escalade vers un humain plutôt que de laisser le
             # client sans réponse — c'est le seul comportement acceptable.
             if msg.a_un_media:
-                if not await _convertir_media(msg):
+                if not await _convertir_media(msg, message_id):
                     return
 
-            historique = await obtenir_historique(msg.identifiant)
+            # Le message courant est exclu de l'historique : brain.py l'ajoute à
+            # la fin, sinon il serait en double.
+            historique = await obtenir_historique(msg.identifiant, message_id)
             reponse, vraie_reponse = await generer_reponse(
                 msg.texte, historique, telephone=msg.identifiant
             )
@@ -393,7 +455,6 @@ async def traiter_message(msg: MessageEntrant) -> None:
             # mode où l'AI Act n'exige aucun marquage, puisqu'une personne
             # endosse la responsabilité éditoriale de chaque message.
             if MODE_TRANSPARENCE == "validation" and vraie_reponse:
-                await enregistrer_message(msg.identifiant, "user", msg.texte)
                 await enregistrer_escalade(
                     identifiant=msg.identifiant,
                     motif="Validation humaine requise avant envoi",
@@ -407,19 +468,14 @@ async def traiter_message(msg: MessageEntrant) -> None:
             envoye = await fournisseur.envoyer_message(msg.identifiant, reponse, msg.contexte)
 
             if not envoye:
-                # L'événement a été marqué traité en amont pour bloquer les doublons.
-                # Si l'envoi échoue il faut le libérer : sinon le réessai du
-                # fournisseur serait écarté et le client n'aurait jamais de réponse.
-                logger.error("Envoi impossible : l'événement est libéré pour réessai")
-                await liberer_evenement(evenement_id)
+                logger.error("Envoi impossible : escalade vers l'équipe")
+                await _escalader_echec(
+                    msg,
+                    "La réponse n'est pas partie : WhatsApp a refusé l'envoi ou était "
+                    "injoignable. Si cela se répète, vérifiez META_ACCESS_TOKEN.",
+                    reponse if vraie_reponse else "",
+                )
                 return
-
-            # Le message du CLIENT est toujours conservé, même quand l'agent a
-            # échoué : sinon la trace disparaît alors que c'est justement le cas
-            # où un humain doit reprendre la main depuis le back-office.
-            await enregistrer_message(
-                msg.identifiant, "user", msg.texte, media_cle=msg.media_cle
-            )
 
             # La réponse de l'AGENT n'y entre que si c'en est vraiment une. Un
             # avis technique (« problème technique ») n'est pas un tour de
@@ -435,7 +491,11 @@ async def traiter_message(msg: MessageEntrant) -> None:
 
         except Exception as e:  # noqa: BLE001
             logger.exception(f"Erreur de traitement : {e}")
-            await liberer_evenement(evenement_id)
+            if envoye:
+                return
+            await _escalader_echec(
+                msg, "Une erreur technique a interrompu le traitement du message."
+            )
             try:
                 await fournisseur.envoyer_message(msg.identifiant, message_erreur(), msg.contexte)
             except Exception:  # noqa: BLE001

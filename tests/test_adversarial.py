@@ -172,26 +172,27 @@ class TestPannes:
         # Le message du client est conservé, l'avis technique non.
         assert [m["auteur"] for m in messages] == ["client"]
 
-    def test_un_echec_d_envoi_libere_l_evenement_pour_le_reessai(self, connecte, monkeypatch):
+    def test_un_echec_d_envoi_garde_le_message_et_previent_l_equipe(self, connecte, monkeypatch):
         from agent.providers.simulateur import FournisseurSimulateur
 
-        echec = {"actif": True}
+        async def envoi_refuse(self, destinataire, message, contexte=None):
+            return False
 
-        async def envoi_capricieux(self, destinataire, message, contexte=None):
-            return not echec["actif"]
-
-        monkeypatch.setattr(FournisseurSimulateur, "envoyer_message", envoi_capricieux)
+        monkeypatch.setattr(FournisseurSimulateur, "envoyer_message", envoi_refuse)
 
         async def ok(m, h, telephone=""):
             return ("réponse", True)
 
         monkeypatch.setattr(sys.modules["agent.main"], "generer_reponse", ok)
 
-        charge = payload_meta("Bonjour", mid="wamid.REESSAI")
-        assert poster(connecte, charge).json()["empiles"] == 1   # échoue à l'envoi
-        echec["actif"] = False
-        # Le réessai de Meta doit repasser : sinon le client n'a jamais de réponse.
-        assert poster(connecte, charge).json()["empiles"] == 1
+        poster(connecte, payload_meta("Bonjour", mid="wamid.1"))
+        poster(connecte, payload_meta("Vous êtes là ?", mid="wamid.2"))
+
+        fil = connecte.get("/admin/conversations/33600000000").json()
+        assert [m["contenu"] for m in fil["messages"]] == ["Bonjour", "Vous êtes là ?"]
+        assert fil["en_pause"] is False
+        escalades = connecte.get("/admin/escalades").json()["escalades"]
+        assert [e["reponse_proposee"] for e in escalades] == ["réponse"]
 
     def test_un_outil_qui_leve_une_exception_est_rattrape(self, connecte, monkeypatch):
         outils = sys.modules["agent.tools"]
