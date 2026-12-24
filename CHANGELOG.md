@@ -11,6 +11,17 @@ pour qu'une mise à jour ne soit jamais une découverte.
 
 ## [Non publié]
 
+### ⚠️ À lire avant de mettre à jour
+
+- **Des données seront effacées au premier démarrage.** La purge ne tournait
+  qu'au démarrage et ne touchait que les messages et les fichiers. Elle passe
+  désormais chaque jour et couvre aussi, au-delà de `RETENTION_JOURS` (90 par
+  défaut) : les escalades classées ou répondues, les demandes traitées ou
+  annulées, et les fiches des contacts sans aucune activité, **notes comprises**.
+  Pour garder ces données, exportez-les ou augmentez `RETENTION_JOURS` avant la
+  mise à jour. Une demande ou une escalade jamais traitée n'est pas effacée :
+  les journaux la signalent.
+
 ### Sécurité
 
 - **`pypdf` relevé à `>=7.2.0,<8.0.0`** dans `requirements.txt` pour corriger

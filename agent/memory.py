@@ -571,11 +571,11 @@ async def nettoyer_evenements_anciens(jours: int = 7) -> int:
 
 async def purger_donnees_expirees() -> int:
     """
-    Efface les conversations au-delà de la durée de conservation (RGPD).
+    Efface les données clients au-delà de la durée de conservation (RGPD).
 
     Le kit d'origine gardait l'historique indéfiniment. Conserver des échanges
     clients sans limite n'est pas défendable : on fixe une durée par défaut et
-    on l'applique automatiquement au démarrage.
+    on l'applique automatiquement au démarrage, puis chaque jour.
     """
     if RETENTION_JOURS <= 0:
         return 0
@@ -585,10 +585,40 @@ async def purger_donnees_expirees() -> int:
         # Les fichiers suivent leurs messages : garder la voix d'un client
         # au-delà de son historique n'aurait aucune justification.
         await session.execute(delete(FichierMedia).where(FichierMedia.cree_le < limite))
+        escalades = await session.execute(
+            delete(Escalade).where(Escalade.cree_le < limite, Escalade.statut != "en_attente")
+        )
+        demandes = await session.execute(
+            delete(Demande).where(Demande.cree_le < limite, Demande.statut != "a_traiter")
+        )
+        contacts = await session.execute(
+            delete(Contact)
+            .where(
+                Contact.dernier_contact < limite,
+                Contact.identifiant.not_in(select(Message.telephone)),
+                Contact.identifiant.not_in(select(Escalade.identifiant)),
+                Contact.identifiant.not_in(select(Demande.identifiant)),
+            )
+            .execution_options(synchronize_session=False)
+        )
+        oubliees = 0
+        for table in (Escalade, Demande):
+            oubliees += len(
+                (await session.scalars(select(table.id).where(table.cree_le < limite))).all()
+            )
         await session.commit()
     n = r.rowcount or 0
-    if n:
-        logger.info(f"Purge RGPD : {n} message(s) de plus de {RETENTION_JOURS} jours effacés")
+    effaces = (n, escalades.rowcount or 0, demandes.rowcount or 0, contacts.rowcount or 0)
+    if any(effaces):
+        logger.info(
+            "Purge RGPD : {} message(s), {} escalade(s), {} demande(s) et {} fiche(s) contact "
+            "de plus de {} jours effacés".format(*effaces, RETENTION_JOURS)
+        )
+    if oubliees:
+        logger.warning(
+            f"{oubliees} demande(s) ou escalade(s) de plus de {RETENTION_JOURS} jours sont "
+            "gardées car jamais traitées : traitez-les dans la console pour qu'elles s'effacent."
+        )
     return n
 
 

@@ -245,8 +245,10 @@ Pensé pour être déployé chez de vrais clients :
   refuse de démarrer. Pas de mode « ça passe quand même ».
 - **Aucune donnée personnelle en clair dans les logs.** Les numéros sont hachés
   avec un sel (`tel_a3f9c1d2…78`), le contenu des messages n'est jamais écrit.
-- **Purge automatique** de l'historique après `RETENTION_JOURS` (90 par défaut),
-  et effacement à la demande pour un client (droit à l'effacement).
+- **Purge automatique**, chaque jour, de ce qui dépasse `RETENTION_JOURS` (90 par
+  défaut) : messages, fichiers, escalades et demandes traitées, fiches des
+  contacts inactifs. Une demande jamais traitée est gardée et signalée dans les
+  journaux. Effacement à la demande pour un client (droit à l'effacement).
 - **Limite de débit** par numéro et **plafond de dépense** quotidien : un
   importun ne peut pas faire exploser votre facture.
 - **Pas d'intermédiaire.** Connexion directe à la WhatsApp Cloud API de Meta :

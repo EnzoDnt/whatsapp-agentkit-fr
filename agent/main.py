@@ -84,6 +84,19 @@ etat_fournisseur = {"ok": False, "detail": "non vérifié"}
 alertes_configuration: list[dict] = []
 
 
+INTERVALLE_ENTRETIEN_S = 24 * 3600
+
+
+async def _entretien_quotidien() -> None:
+    while True:
+        await asyncio.sleep(INTERVALLE_ENTRETIEN_S)
+        try:
+            await nettoyer_evenements_anciens()
+            await purger_donnees_expirees()
+        except Exception as e:  # noqa: BLE001
+            logger.error(f"Purge quotidienne en échec, nouvel essai demain : {type(e).__name__}")
+
+
 @asynccontextmanager
 async def cycle_de_vie(app: FastAPI):
     global fournisseur, erreur_configuration, etat_fournisseur, alertes_configuration
@@ -142,7 +155,9 @@ async def cycle_de_vie(app: FastAPI):
         etat_fournisseur = {"ok": ok, "detail": detail}
         logger.info(f"Connexion fournisseur : {'OK' if ok else 'ERREUR'} — {detail}")
 
+    entretien = asyncio.create_task(_entretien_quotidien())
     yield
+    entretien.cancel()
 
 
 app = FastAPI(title="AgentKit FR — Agent WhatsApp", version="1.0.0", lifespan=cycle_de_vie)
