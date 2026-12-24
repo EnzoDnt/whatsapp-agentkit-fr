@@ -89,7 +89,7 @@ def test_le_plafond_de_depense_declenche():
 
     c = CompteurDepense(plafond_journalier=0.05)
     assert c.depassement() is False
-    c.enregistrer("claude-sonnet-5", 16_000, 1_200)   # ≈ 0,066 $
+    c.enregistrer("claude-sonnet-5", 24_000, 1_200)   # ≈ 0,060 $
     assert c.depassement() is True
 
 
@@ -483,8 +483,16 @@ def test_le_tarif_se_resout_malgre_le_prefixe_openrouter():
     """OpenRouter préfixe par l'éditeur : anthropic/claude-sonnet-5."""
     from agent.llm import tarif
 
-    assert tarif("claude-sonnet-5") == tarif("anthropic/claude-sonnet-5") == (3.0, 15.0)
-    assert tarif("un-modele-jamais-vu") == (3.0, 15.0)   # repli médian
+    assert tarif("claude-sonnet-5") == tarif("anthropic/claude-sonnet-5") == (2.0, 10.0)
+    assert tarif("claude-haiku-4-5-20251001") == tarif("anthropic/claude-haiku-4.5") == (1.0, 5.0)
+
+
+def test_un_modele_inconnu_est_compte_au_tarif_le_plus_haut_et_signale(caplog):
+    from agent.llm import TARIFS, tarif
+
+    entree, sortie = tarif("un-modele-jamais-vu")
+    assert all(entree >= e and sortie >= s for e, s in TARIFS.values())
+    assert "un-modele-jamais-vu" in caplog.text
 
 
 def test_les_schemas_d_outils_sont_traduits_au_format_openai():
