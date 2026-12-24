@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from dataclasses import dataclass, field
 from typing import Awaitable, Callable
 
@@ -42,35 +43,118 @@ COMPATIBLES_OPENAI = {
     "google": (
         "https://generativelanguage.googleapis.com/v1beta/openai/",
         "GOOGLE_API_KEY",
-        "gemini-3.7-flash",
+        "gemini-3.8-flash",
     ),
 }
 
 FOURNISSEURS = ("anthropic", *COMPATIBLES_OPENAI)
 
 # Tarifs en dollars par million de tokens (entrée, sortie), pour l'estimation
-# de dépense. Un modèle absent retombe sur une valeur médiane : le plafond
-# reste un garde-fou utile même sans tarif exact.
+# de dépense. Un modèle absent est compté au tarif le plus haut du tableau : le
+# plafond coupe alors trop tôt, jamais trop tard. Sources : pages officielles
+# d'Anthropic, d'OpenAI et de Google ; les Gemini 3.6 à 3.8 Flash sont au prix
+# applicable le 1er janvier 2027.
+TARIFS_RELEVES_LE = "2026-12-24"
 TARIFS = {
+    "claude-fable-5-2": (8.0, 40.0),
+    "claude-fable-5-1": (10.0, 50.0),
+    "claude-fable-5": (10.0, 50.0),
+    "claude-opus-5-6": (4.0, 20.0),
+    "claude-opus-5-5": (4.0, 20.0),
     "claude-opus-5": (5.0, 25.0),
-    "claude-sonnet-5": (3.0, 15.0),
+    "claude-opus-4-8": (5.0, 25.0),
+    "claude-opus-4-7": (5.0, 25.0),
+    "claude-opus-4-6": (5.0, 25.0),
+    "claude-opus-4-5": (5.0, 25.0),
+    "claude-sonnet-5-6": (2.0, 10.0),
+    "claude-sonnet-5-5": (2.0, 10.0),
+    "claude-sonnet-5": (2.0, 10.0),
+    "claude-sonnet-4-6": (3.0, 15.0),
+    "claude-haiku-5-5": (0.10, 0.50),
     "claude-haiku-4-5": (1.0, 5.0),
-    "gpt-5.6": (2.0, 12.0),
+    "gpt-6.3-astra": (8.0, 40.0),
+    "gpt-6.2-astra": (8.0, 40.0),
+    "gpt-6.2-sol": (2.0, 10.0),
+    "gpt-6.1-sol": (2.0, 10.0),
+    "gpt-6.1-terra": (1.0, 5.0),
+    "gpt-6-astra": (10.0, 50.0),
+    "gpt-6-sol": (2.0, 10.0),
+    "gpt-6-luna": (0.10, 0.50),
+    "gpt-5.6": (5.0, 30.0),
     "gpt-5.6-sol": (5.0, 30.0),
     "gpt-5.6-terra": (2.0, 12.0),
-    "gpt-5.6-luna": (0.50, 4.0),
-    "gemini-3.7-flash": (0.375, 1.875),
+    "gpt-5.6-luna": (0.20, 1.20),
+    "gpt-5.5": (5.0, 30.0),
+    "gpt-5.4": (2.50, 15.0),
+    "gpt-5.4-mini": (0.75, 4.50),
+    "gpt-5.4-nano": (0.20, 1.25),
+    "gpt-5.2": (1.75, 14.0),
+    "gpt-5.1": (1.25, 10.0),
+    "gpt-4.1": (2.0, 8.0),
+    "gpt-4.1-mini": (0.40, 1.60),
+    "gpt-4o": (2.50, 10.0),
+    "gpt-4o-mini": (0.15, 0.60),
+    "gpt-4o-transcribe": (6.0, 10.0),
+    "gpt-4o-mini-transcribe": (3.0, 5.0),
+    "gemini-4-carbon": (4.0, 20.0),
+    "gemini-4-neon": (3.0, 15.0),
+    "gemini-4-hydrogen": (1.50, 7.50),
+    "gemini-helium": (1.50, 7.50),
+    "gemini-3.8-flash": (1.50, 7.50),
+    "gemini-3.7-flash": (1.50, 7.50),
+    "gemini-3.6-flash": (1.50, 7.50),
+    "gemini-3.5-flash": (1.50, 7.50),
+    "gemini-3.5-flash-lite": (0.30, 2.50),
+    "gemini-3.1-pro-preview": (4.0, 18.0),
+    "gemini-3.1-flash-lite": (0.50, 1.50),
+    "gemini-3-flash-preview": (1.0, 3.0),
+    "gemini-2.5-pro": (1.50, 7.50),
+    "gemini-2.5-flash": (0.30, 2.50),
+    "gemini-2.5-flash-lite": (0.30, 0.40),
     "kimi-k3": (3.0, 15.0),
 }
-TARIF_PAR_DEFAUT = (3.0, 15.0)
+TARIF_LE_PLUS_HAUT = (
+    max(entree for entree, _ in TARIFS.values()),
+    max(sortie for _, sortie in TARIFS.values()),
+)
+TARIFS_MINUTE = {
+    "gpt-transcribe": 0.0045,
+    "gpt-4o-transcribe": 0.006,
+    "gpt-4o-mini-transcribe": 0.003,
+    "whisper-1": 0.006,
+}
+_inconnus_signales: set[str] = set()
+
+
+def _nom_court(modele: str) -> str:
+    # OpenRouter préfixe par l'éditeur : « anthropic/claude-sonnet-5 »
+    court = modele.split("/")[-1].split(":")[0]
+    if court.startswith("claude-"):
+        court = court.replace(".", "-")
+    return re.sub(r"-(\d{8}|\d{4}-\d{2}-\d{2})$", "", court)
+
+
+def _signaler_inconnu(court: str) -> None:
+    if court not in _inconnus_signales:
+        _inconnus_signales.add(court)
+        logger.warning(
+            f"Tarif de « {court} » inconnu (relevé du {TARIFS_RELEVES_LE}) : "
+            "compté au plus haut, le plafond de dépense coupera plus tôt."
+        )
 
 
 def tarif(modele: str) -> tuple[float, float]:
-    if modele in TARIFS:
-        return TARIFS[modele]
-    # OpenRouter préfixe par l'éditeur : « anthropic/claude-sonnet-5 »
-    court = modele.split("/")[-1]
-    return TARIFS.get(court, TARIF_PAR_DEFAUT)
+    court = _nom_court(modele)
+    if court not in TARIFS:
+        _signaler_inconnu(court)
+    return TARIFS.get(court, TARIF_LE_PLUS_HAUT)
+
+
+def tarif_minute(modele: str) -> float:
+    court = _nom_court(modele)
+    if court not in TARIFS_MINUTE:
+        _signaler_inconnu(court)
+    return TARIFS_MINUTE.get(court, max(TARIFS_MINUTE.values()))
 
 
 class ErreurLLM(RuntimeError):
@@ -234,8 +318,9 @@ class ClientCompatibleOpenAI(ClientLLM):
         # un reasoning_effort par defaut que /v1/chat/completions refuse des
         # qu'on joint des outils. L'agent en utilise a chaque tour : sans
         # reasoning_effort="none", tout message part en erreur 400.
-        # Les modeles qui ignorent le parametre le rejettent : on retombe alors
-        # sur un appel nu, une seule fois.
+        # Gemini 3 et suivants ne savent pas couper leur raisonnement : ils
+        # recoivent "low". Les modeles qui ignorent le parametre le rejettent :
+        # on retombe alors sur un appel nu, une seule fois.
         self._supporte_effort_none = True
 
     @staticmethod
@@ -258,8 +343,10 @@ class ClientCompatibleOpenAI(ClientLLM):
         messages.append({"role": "user", "content": message})
         bilan = Reponse()
 
+        effort = "low" if self.nom == "google" else "none"
+
         for tour in range(max_tours):
-            extra = {"reasoning_effort": "none"} if self._supporte_effort_none else {}
+            extra = {"reasoning_effort": effort} if self._supporte_effort_none else {}
             try:
                 r = await self.client.chat.completions.create(
                     model=self.modele,

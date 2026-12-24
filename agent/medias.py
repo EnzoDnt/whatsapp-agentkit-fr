@@ -28,6 +28,7 @@ import os
 import shutil
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import yaml
@@ -76,21 +77,22 @@ LIBELLES = {
 # Modèles par défaut, par capacité et par fournisseur.
 MODELES_DEFAUT: dict[tuple[str, str], str] = {
     ("audio", "openai"): "gpt-transcribe",
-    ("audio", "google"): "gemini-3.7-flash",
+    ("audio", "google"): "gemini-3.8-flash",
     ("image", "anthropic"): "claude-sonnet-5",
     ("image", "openai"): "gpt-5.6-terra",
-    ("image", "google"): "gemini-3.7-flash",
+    ("image", "google"): "gemini-3.8-flash",
     ("image", "openrouter"): "moonshotai/kimi-k3",
     ("document", "anthropic"): "claude-sonnet-5",
     ("document", "openai"): "gpt-5.6-terra",
-    ("document", "google"): "gemini-3.7-flash",
-    ("video", "google"): "gemini-3.7-flash",
+    ("document", "google"): "gemini-3.8-flash",
+    ("video", "google"): "gemini-3.8-flash",
 }
 
 # Plafonds. Meta autorise jusqu'à 100 Mo pour un document, bien au-delà de ce
 # qu'accepte une requête de modèle : sans plafond, l'appel échoue de façon opaque.
 TAILLE_MAX_MO = float(os.getenv("MEDIA_TAILLE_MAX_MO") or "16")
 TAILLE_MAX = int(TAILLE_MAX_MO * 1024 * 1024)
+MAX_TOKENS_LECTURE = 8000
 
 
 class MediaIndisponible(RuntimeError):
@@ -472,6 +474,23 @@ def _client_openai(fournisseur: str):
     return AsyncOpenAI(api_key=cle, base_url=base)
 
 
+def _refuser_si_coupee(arret) -> None:
+    if str(arret or "").lower() in ("max_tokens", "length"):
+        raise MediaIndisponible(
+            "La lecture du fichier a été coupée avant la fin : il manquerait des informations."
+        )
+
+
+async def _appeler(creer, effort: dict, **parametres):
+    try:
+        return await creer(**parametres, **effort)
+    except Exception as e:  # noqa: BLE001
+        if getattr(e, "status_code", None) != 400 or "effort" not in str(e).lower():
+            raise
+        logger.warning(f"{parametres['model']} refuse le réglage d'effort ; réessai sans.")
+        return await creer(**parametres)
+
+
 async def _transcrire(octets: bytes, fournisseur: str, modele: str) -> str:
     """Audio → texte."""
     audio, mime = await asyncio.to_thread(transcoder_audio, octets)
@@ -495,7 +514,7 @@ async def _transcrire(octets: bytes, fournisseur: str, modele: str) -> str:
         # un message ordinaire, l'audio passant en pièce jointe.
         client = _client_openai("google")
         r = await client.chat.completions.create(
-            model=modele or "gemini-3.7-flash",
+            model=modele or "gemini-3.8-flash",
             messages=[{"role": "user", "content": [
                 {"type": "text", "text": "Transcris fidèlement cet audio, sans commentaire."},
                 {"type": "input_audio", "input_audio": {
@@ -504,6 +523,7 @@ async def _transcrire(octets: bytes, fournisseur: str, modele: str) -> str:
             ]}],
         )
         await _compter(r, modele)
+        _refuser_si_coupee(getattr(r.choices[0], "finish_reason", None))
         return (r.choices[0].message.content or "").strip()
 
     raise MediaIndisponible(f"{fournisseur.capitalize()} ne sait pas transcrire l'audio.")
@@ -528,25 +548,31 @@ async def _vision(octets: bytes, mime: str, consigne: str, fournisseur: str, mod
                 if mime == "application/pdf" else
                 {"type": "image",
                  "source": {"type": "base64", "media_type": mime or "image/jpeg", "data": b64}})
-        r = await client.messages.create(
-            model=modele or "claude-sonnet-5", max_tokens=1024,
+        r = await _appeler(
+            client.messages.create, {"output_config": {"effort": "low"}},
+            model=modele or "claude-sonnet-5", max_tokens=MAX_TOKENS_LECTURE,
             messages=[{"role": "user", "content": [bloc, {"type": "text", "text": consigne}]}],
         )
         await _compter(r, modele)
+        _refuser_si_coupee(getattr(r, "stop_reason", None))
         return "\n".join(
             b.text for b in r.content if getattr(b, "type", None) == "text"
         ).strip()
 
     client = _client_openai(fournisseur)
-    r = await client.chat.completions.create(
-        model=modele or "gpt-5.6-terra", max_tokens=1024,
-        messages=[{"role": "user", "content": [
-            {"type": "image_url",
-             "image_url": {"url": f"data:{mime or 'image/jpeg'};base64,{b64}"}},
-            {"type": "text", "text": consigne},
-        ]}],
+    donnees = f"data:{mime or 'image/jpeg'};base64,{b64}"
+    piece = (
+        {"type": "file", "file": {"filename": "document.pdf", "file_data": donnees}}
+        if fournisseur == "openai" and mime == "application/pdf" else
+        {"type": "image_url", "image_url": {"url": donnees}}
+    )
+    r = await _appeler(
+        client.chat.completions.create, {"reasoning_effort": "low"},
+        model=modele or "gpt-5.6-terra", max_completion_tokens=MAX_TOKENS_LECTURE,
+        messages=[{"role": "user", "content": [piece, {"type": "text", "text": consigne}]}],
     )
     await _compter(r, modele)
+    _refuser_si_coupee(getattr(r.choices[0], "finish_reason", None))
     return (r.choices[0].message.content or "").strip()
 
 
@@ -562,7 +588,7 @@ async def _video(octets: bytes, mime: str, consigne: str, modele: str) -> str:
     if not cle:
         raise MediaIndisponible("GOOGLE_API_KEY est vide : impossible de lire la vidéo.")
 
-    modele = modele or "gemini-3.7-flash"
+    modele = modele or "gemini-3.8-flash"
     async with httpx.AsyncClient(timeout=180.0) as client:
         r = await client.post(
             f"https://generativelanguage.googleapis.com/v1beta/models/{modele}:generateContent",
@@ -577,7 +603,14 @@ async def _video(octets: bytes, mime: str, consigne: str, modele: str) -> str:
         raise MediaIndisponible(f"Analyse vidéo refusée ({r.status_code}).")
 
     d = r.json()
-    parts = (d.get("candidates") or [{}])[0].get("content", {}).get("parts", [])
+    u = d.get("usageMetadata") or {}
+    await _compter(SimpleNamespace(usage=SimpleNamespace(
+        input_tokens=u.get("promptTokenCount"),
+        output_tokens=(u.get("candidatesTokenCount") or 0) + (u.get("thoughtsTokenCount") or 0),
+    )), modele)
+    candidat = (d.get("candidates") or [{}])[0]
+    _refuser_si_coupee(candidat.get("finishReason"))
+    parts = candidat.get("content", {}).get("parts", [])
     return "\n".join(p.get("text", "") for p in parts).strip()
 
 
@@ -607,9 +640,13 @@ async def _compter(reponse, modele: str) -> None:
         u = getattr(reponse, "usage", None)
         if u is None:
             return
-        entree = getattr(u, "input_tokens", None) or getattr(u, "prompt_tokens", 0) or 0
-        sortie = getattr(u, "output_tokens", None) or getattr(u, "completion_tokens", 0) or 0
-        depenses.enregistrer(modele or "claude-sonnet-5", int(entree), int(sortie))
+        secondes = getattr(u, "seconds", None)
+        if secondes:
+            depenses.enregistrer_duree(modele, float(secondes))
+        else:
+            entree = getattr(u, "input_tokens", None) or getattr(u, "prompt_tokens", 0) or 0
+            sortie = getattr(u, "output_tokens", None) or getattr(u, "completion_tokens", 0) or 0
+            depenses.enregistrer(modele or "claude-sonnet-5", int(entree), int(sortie))
     except Exception:  # noqa: BLE001
         return
     # Hors du try : une réponse sans usage exploitable ne doit pas empêcher

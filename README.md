@@ -287,14 +287,18 @@ réelle sur WhatsApp, agent avec ses quatre outils et une base de tarifs.
 | Appels à Claude par message client | 2 |
 | Tokens d'entrée par message | ~5 000 |
 | Tokens de sortie par message | ~360 |
-| Coût par message client (Sonnet 5) | **0,020 $** |
+| Coût par message client (Sonnet 5, tarifs du 24/12/2026) | **0,014 $** |
 | Latence bout en bout | 7 secondes |
 
 | Modèle | Par conversation (8 messages) | 300/mois | 1 000/mois |
 |---|---|---|---|
-| Claude Opus 5 | ~0,27 $ | ~80 $ | ~270 $ |
-| **Claude Sonnet 5** (défaut) | ~0,16 $ | ~49 $ | ~164 $ |
-| Claude Haiku 4.5 | ~0,05 $ | ~16 $ | ~55 $ |
+| Claude Opus 5.6 | ~0,22 $ | ~65 $ | ~218 $ |
+| **Claude Sonnet 5** (défaut) ou 5.6 | ~0,11 $ | ~33 $ | ~109 $ |
+| Gemini 3.8 Flash (prix au 1er janvier 2027) | ~0,08 $ | ~24 $ | ~82 $ |
+| Claude Haiku 5.5 | ~0,005 $ | ~2 $ | ~5 $ |
+
+Seule la ligne Sonnet 5 vient d'une mesure ; les autres appliquent leur tarif
+officiel du 24 décembre 2026 aux mêmes volumes de tokens.
 
 > Beaucoup de kits annoncent la moitié de ces montants — en oubliant que les
 > outils doublent les appels. Si votre agent se contente de répondre sans jamais
@@ -304,7 +308,7 @@ Le meilleur levier n'est pas de changer de modèle : c'est de ne pas mettre dans
 le prompt ce que vos clients ne demandent jamais.
 
 Les fichiers reçus s'ajoutent à cela, mais restent marginaux : un vocal de 30 s
-coûte entre 0,0004 $ et 0,002 $ selon le fournisseur, une photo ~0,007 $. Le
+coûte ~0,002 $, une photo ~0,005 $. Le
 garde-fou `PLAFOND_DEPENSE_JOUR` compte ces conversions **avec** le reste : une
 photo envoyée en boucle ne peut pas vider votre compte pendant la nuit.
 

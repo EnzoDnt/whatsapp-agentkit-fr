@@ -237,10 +237,10 @@ en boucle contourne le plafond.
 
 | Média | Fournisseur | Coût |
 |---|---|---|
-| Vocal de 30 s | Gemini Flash | ~0,0004 $ |
+| Vocal de 30 s | Gemini Flash | ~0,002 $ |
 | Vocal de 30 s | OpenAI `gpt-transcribe` | ~0,002 $ |
-| Image | Claude Sonnet 5 | ~0,007 $ |
-| Vidéo de 30 s | Gemini Flash | ~0,003 $ |
+| Image | Claude Sonnet 5 | ~0,005 $ |
+| Vidéo de 30 s | Gemini Flash | ~0,01 $ |
 
 Négligeable à l'unité. C'est le volume qui compte, d'où le plafond.
 

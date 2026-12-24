@@ -359,7 +359,7 @@ class TestPlafondDepense:
         texte = source.read_text(encoding="utf-8")
 
         appels = [m for m in re.finditer(
-            r"await client\.(?:messages|chat\.completions|audio\.transcriptions)\.create\(",
+            r"(?:await |_appeler\(\s*)client\.(?:messages|chat\.completions|audio\.transcriptions)\.create\b",
             texte)]
         assert appels, "aucun appel de modèle trouvé : le motif de recherche a vieilli"
 

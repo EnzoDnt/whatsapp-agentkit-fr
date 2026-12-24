@@ -18,6 +18,26 @@ pour qu'une mise à jour ne soit jamais une découverte.
   lors de la lecture d'entrées CMap dans un PDF forgé. Le plancher Python 3.10
   du dépôt reste inchangé.
 
+### Modifié
+
+- **Tarifs relevés le 24 décembre 2026** sur les pages officielles d'Anthropic,
+  d'OpenAI et de Google. Claude Sonnet 5 était compté 50 % trop cher, Gemini
+  quatre fois trop bas par rapport à son prix du 1er janvier 2027.
+- **Un modèle absent du tableau est compté au tarif le plus haut**, avec un
+  avertissement dans les journaux. Si vous utilisez un modèle OpenRouter non
+  listé, le plafond coupera plus tôt : ajustez `PLAFOND_DEPENSE_JOUR` ou ajoutez
+  son tarif dans `agent/llm.py`.
+- **Google passe à `gemini-3.8-flash`**, vers lequel `gemini-3.7-flash` était
+  déjà redirigé. Les modèles par défaut d'Anthropic et d'OpenAI ne changent pas.
+- **Photos et PDF scannés avec OpenAI** : la demande suit la documentation
+  actuelle (`max_completion_tokens`, PDF envoyé comme fichier), l'ancienne forme
+  n'étant plus acceptée par ces modèles. Quel que soit le fournisseur, une
+  lecture coupée avant la fin part chez un humain au lieu de passer pour complète.
+- **Vocaux transcrits par OpenAI et vidéos** : enfin comptés dans
+  `PLAFOND_DEPENSE_JOUR`.
+- **`config/medias.yaml` n'impose plus Claude Opus 5** pour les images : elles
+  suivent le fournisseur principal, sauf choix fait dans la console.
+
 ### Ajouté
 
 - **Mention de non-affiliation à Meta** en pied de chaque page `/legal`. Les

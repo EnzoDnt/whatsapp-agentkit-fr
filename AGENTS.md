@@ -139,12 +139,12 @@ Pose la question, ne décide pas à sa place : c'est son budget.
 > **Quel moteur d'intelligence veux-tu utiliser ?**
 >
 > 1. **Claude (Anthropic)** — recommandé, c'est ce pour quoi le kit est réglé.
->    Comptez ~0,02 $ par message client sur Sonnet 5.
+>    Comptez ~0,014 $ par message client sur Sonnet 5.
 > 2. **OpenAI** — si tu as déjà un compte et des crédits.
 > 3. **OpenRouter** — un seul compte pour accéder à tous les modèles, pratique
 >    pour comparer. Facturation unique.
-> 4. **Google (Gemini)** — de loin le moins cher : environ un huitième du prix
->    de Claude Sonnet 5 à l'usage.
+> 4. **Google (Gemini)** — environ un quart de moins que Claude Sonnet 5 à
+>    l'usage, et une seule clé pour tous les types de fichiers.
 >
 > Tu peux changer d'avis plus tard : c'est une ligne dans un fichier.
 
@@ -156,7 +156,7 @@ puis la clé correspondante.
 | `anthropic` | `ANTHROPIC_API_KEY` | `claude-sonnet-5` |
 | `openai` | `OPENAI_API_KEY` | `gpt-5.6-terra` |
 | `openrouter` | `OPENROUTER_API_KEY` | `moonshotai/kimi-k3` |
-| `google` | `GOOGLE_API_KEY` | `gemini-3.7-flash` |
+| `google` | `GOOGLE_API_KEY` | `gemini-3.8-flash` |
 
 Aucun paquet à installer : le SDK qui couvre OpenAI, OpenRouter et Google est
 déjà dans `requirements.txt`. Changer de fournisseur n'est donc qu'une variable
@@ -182,7 +182,7 @@ laisse le client sans réponse, ce qui ressemble à une panne.
 > Donc, selon ce que tu veux :
 >
 > - **Tout, avec une seule clé** → prends **Google (Gemini)**. Il gère l'audio,
->   les images, les PDF **et la vidéo**, au tarif le plus bas.
+>   les images, les PDF **et la vidéo**.
 > - **Tout sauf la vidéo, une seule clé** → **OpenAI** convient très bien
 >   (transcription excellente).
 > - **Tu tiens à Claude pour la qualité de rédaction** → garde-le, et ajoute

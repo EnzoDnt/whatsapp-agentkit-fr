@@ -19,10 +19,10 @@ load_dotenv()
 logger = logging.getLogger("agentkit")
 
 # Fournisseur et modèle se règlent depuis .env, sans toucher au code.
-#   anthropic  (défaut)  claude-opus-5 · claude-sonnet-5 · claude-haiku-4-5
-#   openai               gpt-5.1 et suivants
+#   anthropic  (défaut)  claude-opus-5-6 · claude-sonnet-5-6 · claude-haiku-5-5
+#   openai               gpt-5.6-terra et suivants
 #   openrouter           n'importe quel modèle du catalogue
-#   google               gemini-2.5-pro · gemini-2.5-flash
+#   google               gemini-3.8-flash · gemini-3.5-flash-lite
 # Le « or » plutôt que le défaut de getenv : une variable déclarée mais vide
 # renvoie "" et laisserait l'agent sans fournisseur.
 FOURNISSEUR = (os.getenv("LLM_PROVIDER") or "anthropic").strip().lower()

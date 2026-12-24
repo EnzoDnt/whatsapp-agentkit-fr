@@ -209,7 +209,7 @@ pas, quoi que dise l'abonnement de l'étape 4.
 
 ```
 Message de tel_xxxxxxxx…78 : <9 caractères, contenu masqué> (19 restants…)
-Claude claude-sonnet-5 — 1247 entrée / 89 sortie (~0.0050 $…)
+Claude claude-sonnet-5 — 1247 entrée / 89 sortie (~0.0034 $…)
 Réponse envoyée à tel_xxxxxxxx…78
 ```
 

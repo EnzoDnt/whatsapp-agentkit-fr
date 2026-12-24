@@ -211,6 +211,14 @@ class CompteurDepense:
         self._depense += cout
         return cout
 
+    def enregistrer_duree(self, modele: str, secondes: float) -> float:
+        self._verifier_jour()
+        from agent.llm import tarif_minute
+
+        cout = secondes / 60 * tarif_minute(modele)
+        self._depense += cout
+        return cout
+
     def depassement(self) -> bool:
         self._verifier_jour()
         if self.plafond_journalier <= 0:
