@@ -16,6 +16,7 @@ httpx>=0.28.0,<1.0.0
 python-dotenv>=1.2.0,<2.0.0
 sqlalchemy[asyncio]>=2.0.52,<3.0.0
 pyyaml>=6.0.3,<7.0.0
+tzdata>=2026.1,<2030
 aiosqlite>=0.22.0,<1.0.0
 asyncpg>=0.31.0,<1.0.0
 # SDK OpenAI : sert aussi à OpenRouter et Google (Gemini), qui exposent

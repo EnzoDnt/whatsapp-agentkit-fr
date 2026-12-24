@@ -25,7 +25,13 @@ D'où les deux principes appliqués ici :
 
 from __future__ import annotations
 
+import logging
 import os
+from zoneinfo import ZoneInfo
+
+logger = logging.getLogger("agentkit")
+
+FUSEAU_PAR_DEFAUT = "Europe/Paris"
 
 # Variables posées par les plateformes elles-mêmes. Leur présence prouve qu'on
 # n'est pas sur le portable de quelqu'un, quoi qu'annonce ENVIRONMENT.
@@ -78,6 +84,21 @@ def est_developpement_declare() -> bool:
     return _declare() == "development"
 
 
+def _fuseau_declare() -> ZoneInfo | None:
+    try:
+        return ZoneInfo(os.getenv("FUSEAU", "").strip() or FUSEAU_PAR_DEFAUT)
+    except (KeyError, ValueError, OSError):
+        return None
+
+
+def fuseau() -> ZoneInfo:
+    declare = _fuseau_declare()
+    if declare is None:
+        logger.error(f"FUSEAU invalide : {FUSEAU_PAR_DEFAUT} est appliqué")
+        return ZoneInfo(FUSEAU_PAR_DEFAUT)
+    return declare
+
+
 def audit_configuration() -> list[dict]:
     """
     Passe en revue la configuration et retourne les problèmes trouvés.
@@ -125,6 +146,13 @@ def audit_configuration() -> list[dict]:
                 )
     except Exception:  # noqa: BLE001 — la revue ne doit jamais bloquer le démarrage
         pass
+
+    if _fuseau_declare() is None:
+        signaler(
+            "haute", "FUSEAU",
+            "Ce fuseau horaire n'existe pas : l'agent applique l'heure de Paris.",
+            "Écrivez un nom comme Europe/Paris, America/Montreal ou Indian/Reunion.",
+        )
 
     if en_ligne and not os.getenv("SESSION_SECRET", "").strip():
         signaler(

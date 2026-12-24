@@ -318,10 +318,11 @@ def test_la_date_du_jour_est_injectee_dans_le_prompt():
     from datetime import datetime
 
     from agent.brain import horodatage
+    from agent.environnement import fuseau
 
     h = horodatage()
-    assert datetime.now().strftime("%Y-%m-%d") in h
-    assert str(datetime.now().year) in h
+    assert datetime.now(fuseau()).strftime("%Y-%m-%d") in h
+    assert str(datetime.now(fuseau()).year) in h
     assert "AAAA-MM-JJ" in h
 
 

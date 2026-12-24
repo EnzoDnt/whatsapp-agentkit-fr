@@ -222,16 +222,18 @@ class TestReglesMetier:
 
     def test_une_prestation_sans_delai_accepte_le_jour_meme(self, connecte):
         from datetime import datetime, timedelta
-        dans_une_heure = (datetime.now() + timedelta(hours=1)).strftime("%Y-%m-%d %H:%M")
+
+        from agent.environnement import fuseau
+
+        dans_une_heure = (datetime.now(fuseau()) + timedelta(hours=1)).strftime("%Y-%m-%d %H:%M")
         assert self._delai("standard", dans_une_heure).startswith("ACCEPTÉ")
 
     def test_une_date_illisible_ne_fait_pas_planter_l_outil(self, connecte):
         assert "format" in self._delai("ceremonie", "la semaine prochaine").lower()
 
-    def test_un_type_de_prestation_inconnu_ne_bloque_pas(self, connecte):
-        from datetime import datetime, timedelta
-        demain = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d %H:%M")
-        assert self._delai("inconnu", demain).startswith("ACCEPTÉ")
+    def test_un_type_de_prestation_inconnu_est_refuse_avec_les_cles_valides(self, connecte):
+        r = self._delai("ceremoni", "2099-01-01 10:00")
+        assert r.startswith("REFUSÉ") and "ceremonie, standard" in r
 
     def test_un_outil_inexistant_renvoie_une_erreur_lisible(self, connecte):
         import asyncio

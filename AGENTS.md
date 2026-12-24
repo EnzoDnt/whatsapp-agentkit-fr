@@ -218,6 +218,9 @@ Dix questions, **une seule à la fois**, en attendant la réponse. Voir
 réponses avec tes mots pour confirmer, puis écris `config/entreprise.yaml` et
 `config/prompts.yaml`.
 
+✅ **Tu fais** : si l'entreprise n'est pas à l'heure de Paris, écris `FUSEAU` dans
+le `.env` d'après son adresse (`America/Montreal`, `Indian/Reunion`…).
+
 Si la personne a des documents (tarifs, menu, FAQ), demande-lui de les déposer
 dans `knowledge/` — tu les liras.
 

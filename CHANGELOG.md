@@ -24,6 +24,13 @@ pour qu'une mise à jour ne soit jamais une découverte.
   règles de marque de WhatsApp interdisent de laisser croire à un partenariat
   ou à une approbation, et ces pages parlent de WhatsApp à chaque section, sur
   un domaine que Meta examine.
+- **`FUSEAU`** (Europe/Paris par défaut) : l'heure annoncée au client, les délais
+  minimum et les dates des consignes suivent l'heure de l'entreprise. En ligne,
+  l'agent vivait en UTC : 1 h de retard en hiver, 2 h en été. **Hors de l'heure
+  de Paris, réglez cette variable.** Les consignes datées déjà enregistrées
+  gardent leur ancien décalage : ressaisissez-les si l'heure compte.
+- **`verifier_delai` refuse un type de prestation inconnu** et donne au modèle la
+  liste des clés valides. Une clé mal écrite supprimait le délai minimum.
 - **`python -m agent.juridique --site`** et la rubrique « À mettre sur votre
   site » de la console : les textes que l'entreprise place sur son propre site
   (liens vers les documents, mention de non-affiliation, libellé de
