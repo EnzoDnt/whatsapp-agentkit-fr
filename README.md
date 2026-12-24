@@ -149,7 +149,8 @@ ce jeton, les routes ne sont pas montées du tout — cette interface expose des
 conversations clients.
 
 Le message d'un client est **toujours** conservé, même quand l'agent échoue :
-c'est justement là qu'un humain doit intervenir.
+c'est justement là qu'un humain doit intervenir. Si une réponse n'a pas pu
+partir, elle vous attend dans « À valider », prête à être renvoyée.
 
 ---
 

@@ -34,6 +34,18 @@ pour qu'une mise à jour ne soit jamais une découverte.
   `entreprise.site_web`. L'assistant d'installation pose la question
   (`AGENTS.md`, Q5 bis).
 
+### Corrigé
+
+- **Plus aucun message de client perdu.** Il est enregistré dès sa réception,
+  avant l'appel au modèle : une panne d'envoi, une erreur ou la limite de débit
+  ne l'effacent plus. Quand la réponse n'est pas partie, une escalade
+  « À valider » la propose à l'équipe.
+- **Fichiers reçus pendant une reprise humaine** : photos, vocaux et PDF sont
+  gardés et consultables dans la console, comme ceux que l'agent ne sait pas
+  convertir. Ils apparaissaient comme une bulle vide.
+- **Un message vide déjà en base ne bloque plus l'agent** à la reprise de la
+  conversation : il n'est plus transmis au modèle.
+
 ## [1.0.0] — 2026-08-28
 
 Première version stable. L'agent tourne en production chez un premier client

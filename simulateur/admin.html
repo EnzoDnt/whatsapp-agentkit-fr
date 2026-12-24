@@ -741,11 +741,12 @@ function lecteurMedia(md){
 // changé. Repeindre à chaque sondage couperait la lecture d'un vocal en cours
 // et ferait sauter le défilement sous les doigts de l'utilisateur.
 // Une bulle du fil. Isolée pour pouvoir être ajoutée seule, sans repeindre.
+const sigBulle=m=>(m.media?m.media.cle:'')+'|'+(m.contenu||'').length;
 function bulleHTML(m){
   const a=m.auteur||'agent';
   const qui=a==='client'?'Client':a==='humain'?('Vous'+(m.valide_par?' · '+esc(m.valide_par):'')):'Agent';
   const marque=a==='agent'?'<span class="pastille ac ptt">IA</span>':'';
-  return `<div class="bulle ${a}" data-id="${m.id||0}">${lecteurMedia(m.media)}${esc(m.contenu)}
+  return `<div class="bulle ${a}" data-id="${m.id||0}" data-sig="${sigBulle(m)}">${lecteurMedia(m.media)}${esc(m.contenu)}
     <span class="meta">${marque}<span>${qui}</span><span>·</span><span>${dt(m.date)}</span></span></div>`;
 }
 
@@ -772,6 +773,11 @@ function peindreFil(msgs,forcer){
     fil.scrollTop=fil.scrollHeight;
     return;
   }
+
+  msgs.forEach(m=>{
+    const b=fil.querySelector(`.bulle[data-id="${m.id||0}"]`);
+    if(b&&b.dataset.sig!==sigBulle(m))b.outerHTML=bulleHTML(m);
+  });
 
   const nouveaux=msgs.filter(m=>(m.id||0)>dernierId);
   if(!nouveaux.length)return;

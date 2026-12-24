@@ -296,4 +296,5 @@ async def generer_reponse(
         logger.warning("Le modèle a renvoyé une réponse sans texte")
         return message_incompris(), False
 
-    return appliquer_transparence(bilan.texte, premier_echange=not historique), True
+    premier_echange = not any(m["role"] == "assistant" for m in historique)
+    return appliquer_transparence(bilan.texte, premier_echange=premier_echange), True
