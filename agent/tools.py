@@ -15,11 +15,13 @@ import inspect
 import json
 import logging
 import re
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
 import yaml
+
+from agent.environnement import fuseau
 
 logger = logging.getLogger("agentkit")
 
@@ -218,19 +220,27 @@ def verifier_delai(type_prestation: str, date_souhaitee: str) -> str:
     Un modèle peut accepter par complaisance une commande que l'atelier ne peut
     pas honorer. Ici la règle métier est arithmétique : elle ne se négocie pas.
     """
-    delais = charger_config_metier().get("delais_heures", {})
-    heures = int(delais.get(type_prestation, 0))
+    delais = charger_config_metier().get("delais_heures") or {}
+    if delais and type_prestation not in delais:
+        return (
+            f"REFUSÉ : type de prestation inconnu « {type_prestation} ». "
+            f"Clés valides : {', '.join(map(str, delais))}. "
+            "Rappelle cet outil avec la clé qui correspond à la demande."
+        )
+    heures = int(delais.get(type_prestation) or 0)
 
     try:
         souhaitee = datetime.fromisoformat(date_souhaitee.strip().replace("/", "-"))
     except ValueError:
         return "Date incomprise. Format attendu : AAAA-MM-JJ HH:MM."
 
-    minimum = datetime.now() + timedelta(hours=heures)
+    zone = fuseau()
+    souhaitee = souhaitee.astimezone(zone) if souhaitee.tzinfo else souhaitee.replace(tzinfo=zone)
+    minimum = datetime.now(timezone.utc) + timedelta(hours=heures)
     if souhaitee < minimum:
         return (
             f"REFUSÉ : '{type_prestation}' exige {heures} h de délai. "
-            f"La date la plus proche possible est le {minimum:%d/%m/%Y à %H:%M}. "
+            f"La date la plus proche possible est le {minimum.astimezone(zone):%d/%m/%Y à %H:%M}. "
             "Cette heure est une BORNE TECHNIQUE, pas une proposition : ne la "
             "cite pas telle quelle au client (« à partir de 16h02 » ne veut "
             "rien dire pour lui). Propose le premier créneau d'ouverture qui "
